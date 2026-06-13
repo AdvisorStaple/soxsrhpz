@@ -107,12 +107,13 @@ export class AccountStore {
   getSecret(accountId: string): string | null {
     const raw = this.decryptRaw(accountId)
     if (!raw) return null
-    // Try to parse as JSON (OAuth secret data)
     try {
-      const data = JSON.parse(raw) as SecretData
-      return data.password
+      const data = JSON.parse(raw)
+      if (typeof data === 'object' && data !== null && 'password' in data) {
+        return (data as SecretData).password
+      }
+      return raw
     } catch {
-      // Legacy plain password
       return raw
     }
   }
@@ -121,10 +122,25 @@ export class AccountStore {
     const raw = this.decryptRaw(accountId)
     if (!raw) return null
     try {
-      return JSON.parse(raw) as SecretData
+      const data = JSON.parse(raw)
+      if (typeof data === 'object' && data !== null && 'password' in data) {
+        return data as SecretData
+      }
+      return { password: raw }
     } catch {
       return { password: raw }
     }
+  }
+
+  updateRefreshToken(accountId: string, newRefreshToken: string): void {
+    const existing = this.getSecretData(accountId)
+    if (!existing) return
+    const secretData: SecretData = {
+      password: existing.password,
+      refreshToken: newRefreshToken
+    }
+    this.data.secrets[accountId] = this.encrypt(JSON.stringify(secretData))
+    this.persist()
   }
 
   list(): MailAccount[] {

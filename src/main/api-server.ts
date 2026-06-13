@@ -1,9 +1,10 @@
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'http'
 import type { AccountStore } from './store'
-import { graphListMessages } from './mail/graph'
+import { graphListMessages, graphGetMessage } from './mail/graph'
 import { extractVerificationCode } from './verification'
 
 let server: Server | null = null
+let actualPort = 18632
 
 function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, {
@@ -71,15 +72,16 @@ async function handleRequest(
 
     try {
       const messages = await graphListMessages(account.clientId, secretData.refreshToken, 10)
-      for (const msg of messages) {
-        const code = extractVerificationCode(msg.subject, msg.body, msg.bodyPreview)
+      for (const msg of messages.slice(0, 5)) {
+        const full = await graphGetMessage(account.clientId, secretData.refreshToken, msg.id)
+        const code = extractVerificationCode(full.subject, full.body, full.bodyPreview)
         if (code) {
           json(res, 200, {
             code,
             email: account.email,
-            from: msg.from,
-            subject: msg.subject,
-            date: msg.date,
+            from: full.from,
+            subject: full.subject,
+            date: full.date,
             time: new Date().toISOString()
           })
           return
@@ -145,11 +147,16 @@ async function handleRequest(
     return
   }
 
+  if (path === '/api/port' || path === '/api/port/') {
+    json(res, 200, { port: actualPort })
+    return
+  }
+
   json(res, 404, { error: 'Not found' })
 }
 
-export function startApiServer(store: AccountStore, port = 18632): number {
-  if (server) return port
+export function startApiServer(store: AccountStore, port = 18632): void {
+  if (server) return
 
   server = createServer((req, res) => {
     handleRequest(req, res, store).catch((err) => {
@@ -158,6 +165,7 @@ export function startApiServer(store: AccountStore, port = 18632): number {
   })
 
   server.listen(port, '127.0.0.1', () => {
+    actualPort = port
     console.log(`[API] Mail Manager API server running on http://127.0.0.1:${port}`)
   })
 
@@ -170,8 +178,10 @@ export function startApiServer(store: AccountStore, port = 18632): number {
       console.error('[API] Server error:', err)
     }
   })
+}
 
-  return port
+export function getApiPort(): number {
+  return actualPort
 }
 
 export function stopApiServer(): void {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { MailAccount, VerificationCode } from '../../../shared/types'
 import { api, call } from '../api'
 import { useI18n } from '../i18n'
@@ -16,6 +16,13 @@ export function VerificationView({
   const [currentCode, setCurrentCode] = useState<VerificationCode | null>(null)
   const [codeHistory, setCodeHistory] = useState<VerificationCode[]>([])
   const [batchFetching, setBatchFetching] = useState(false)
+  const [apiPort, setApiPort] = useState(18632)
+
+  useEffect(() => {
+    call(api.apiPort())
+      .then(setApiPort)
+      .catch(() => {})
+  }, [])
 
   const oauthAccounts = accounts.filter((a) => a.authType === 'oauth' && a.clientId)
 
@@ -84,8 +91,8 @@ export function VerificationView({
       <p className="page-sub">{t('verificationSub')}</p>
 
       <div className="notice">
-        <div>{t('apiEndpointHint', { port: 18632 })}</div>
-        <code>{t('apiUsage', { port: 18632 })}</code>
+        <div>{t('apiEndpointHint', { port: apiPort })}</div>
+        <code>{t('apiUsage', { port: apiPort })}</code>
       </div>
 
       {/* Search bar */}

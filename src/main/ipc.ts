@@ -25,11 +25,13 @@ import {
   graphListMessages,
   graphGetMessage,
   graphSendMail,
-  graphVerifyConnection
+  graphVerifyConnection,
+  setOnTokenRotated
 } from './mail/graph'
 import { extractCodesFromMessages } from './verification'
 import { getProvider, listProviderDescriptors } from './provisioning/registry'
 import { runBatch } from './concurrency'
+import { getApiPort } from './api-server'
 
 export const CH = {
   accountsList: 'accounts:list',
@@ -52,6 +54,7 @@ export const CH = {
   groupsList: 'groups:list',
   groupsSet: 'groups:set',
   groupsDelete: 'groups:delete',
+  apiPort: 'api:port',
   provisionProviders: 'provision:providers',
   provisionRun: 'provision:run',
   provisionProgress: 'provision:progress'
@@ -77,6 +80,11 @@ function requireAccount(
 }
 
 export function registerIpc(store: AccountStore): void {
+  setOnTokenRotated((clientId, newToken) => {
+    const account = store.list().find((a) => a.clientId === clientId)
+    if (account) store.updateRefreshToken(account.id, newToken)
+  })
+
   ipcMain.handle(CH.accountsList, () => wrap<MailAccount[]>(() => store.list()))
 
   ipcMain.handle(CH.accountsAdd, (_e, input: AddAccountInput) =>
@@ -306,6 +314,8 @@ export function registerIpc(store: AccountStore): void {
   ipcMain.handle(CH.groupsDelete, (_e, groupName: string) =>
     wrap<number>(() => store.deleteGroup(groupName))
   )
+
+  ipcMain.handle(CH.apiPort, () => wrap<number>(() => getApiPort()))
 
   // ---- Provisioning ----
 

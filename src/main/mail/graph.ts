@@ -7,6 +7,14 @@ interface TokenCache {
 
 const tokenCache = new Map<string, TokenCache>()
 
+export type OnTokenRotated = (clientId: string, newRefreshToken: string) => void
+
+let onTokenRotatedCallback: OnTokenRotated | null = null
+
+export function setOnTokenRotated(cb: OnTokenRotated | null): void {
+  onTokenRotatedCallback = cb
+}
+
 async function getAccessToken(clientId: string, refreshToken: string): Promise<string> {
   const cacheKey = `${clientId}:${refreshToken.slice(0, 20)}`
   const cached = tokenCache.get(cacheKey)
@@ -33,11 +41,20 @@ async function getAccessToken(clientId: string, refreshToken: string): Promise<s
     throw new Error(`Token exchange failed (${resp.status}): ${text}`)
   }
 
-  const data = (await resp.json()) as { access_token: string; expires_in: number }
+  const data = (await resp.json()) as {
+    access_token: string
+    expires_in: number
+    refresh_token?: string
+  }
   tokenCache.set(cacheKey, {
     accessToken: data.access_token,
     expiresAt: Date.now() + data.expires_in * 1000
   })
+
+  if (data.refresh_token && data.refresh_token !== refreshToken && onTokenRotatedCallback) {
+    onTokenRotatedCallback(clientId, data.refresh_token)
+  }
+
   return data.access_token
 }
 

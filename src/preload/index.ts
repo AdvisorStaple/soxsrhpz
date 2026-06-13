@@ -49,6 +49,7 @@ const CH = {
   groupsList: 'groups:list',
   groupsSet: 'groups:set',
   groupsDelete: 'groups:delete',
+  apiPort: 'api:port',
   provisionProviders: 'provision:providers',
   provisionRun: 'provision:run',
   provisionProgress: 'provision:progress',
@@ -109,6 +110,7 @@ const api = {
     delete: (groupName: string): Promise<IpcResult<number>> =>
       ipcRenderer.invoke(CH.groupsDelete, groupName)
   },
+  apiPort: (): Promise<IpcResult<number>> => ipcRenderer.invoke(CH.apiPort),
   provision: {
     providers: (): Promise<IpcResult<ProviderDescriptor[]>> =>
       ipcRenderer.invoke(CH.provisionProviders),
