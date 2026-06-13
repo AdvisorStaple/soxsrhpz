@@ -3,7 +3,11 @@ import { electronAPI } from '@electron-toolkit/preload'
 import type {
   AddAccountInput,
   AccountStatus,
+  BatchImportRequest,
+  BatchImportResult,
   ConnectionTestResult,
+  GraphMessage,
+  GroupInfo,
   IpcResult,
   JobProgressEvent,
   MailAccount,
@@ -12,7 +16,8 @@ import type {
   ProviderDescriptor,
   ProvisionItemResult,
   ProvisionRequest,
-  SendMailInput
+  SendMailInput,
+  VerificationCode
 } from '../shared/types'
 import type {
   ConnectRequest,
@@ -29,10 +34,21 @@ const CH = {
   accountsUpdate: 'accounts:update',
   accountsRemove: 'accounts:remove',
   accountsSetStatus: 'accounts:setStatus',
+  accountsBatchImport: 'accounts:batchImport',
+  accountsBatchRemove: 'accounts:batchRemove',
+  accountsExport: 'accounts:export',
   mailTest: 'mail:test',
   mailListMessages: 'mail:listMessages',
   mailGetMessage: 'mail:getMessage',
   mailSend: 'mail:send',
+  graphListMessages: 'graph:listMessages',
+  graphGetMessage: 'graph:getMessage',
+  graphSendMail: 'graph:sendMail',
+  graphGetCode: 'graph:getCode',
+  graphBatchGetCodes: 'graph:batchGetCodes',
+  groupsList: 'groups:list',
+  groupsSet: 'groups:set',
+  groupsDelete: 'groups:delete',
   provisionProviders: 'provision:providers',
   provisionRun: 'provision:run',
   provisionProgress: 'provision:progress',
@@ -53,7 +69,12 @@ const api = {
       ipcRenderer.invoke(CH.accountsUpdate, id, patch),
     remove: (id: string): Promise<IpcResult<boolean>> => ipcRenderer.invoke(CH.accountsRemove, id),
     setStatus: (id: string, status: AccountStatus): Promise<IpcResult<MailAccount>> =>
-      ipcRenderer.invoke(CH.accountsSetStatus, id, status)
+      ipcRenderer.invoke(CH.accountsSetStatus, id, status),
+    batchImport: (req: BatchImportRequest): Promise<IpcResult<BatchImportResult>> =>
+      ipcRenderer.invoke(CH.accountsBatchImport, req),
+    batchRemove: (ids: string[]): Promise<IpcResult<number>> =>
+      ipcRenderer.invoke(CH.accountsBatchRemove, ids),
+    export: (): Promise<IpcResult<string>> => ipcRenderer.invoke(CH.accountsExport)
   },
   mail: {
     test: (id: string): Promise<IpcResult<ConnectionTestResult>> =>
@@ -68,6 +89,25 @@ const api = {
       ipcRenderer.invoke(CH.mailGetMessage, id, folder, uid),
     send: (id: string, mail: SendMailInput): Promise<IpcResult<string>> =>
       ipcRenderer.invoke(CH.mailSend, id, mail)
+  },
+  graph: {
+    listMessages: (id: string, limit = 30): Promise<IpcResult<GraphMessage[]>> =>
+      ipcRenderer.invoke(CH.graphListMessages, id, limit),
+    getMessage: (id: string, messageId: string): Promise<IpcResult<GraphMessage>> =>
+      ipcRenderer.invoke(CH.graphGetMessage, id, messageId),
+    sendMail: (id: string, mail: SendMailInput): Promise<IpcResult<void>> =>
+      ipcRenderer.invoke(CH.graphSendMail, id, mail),
+    getCode: (id: string): Promise<IpcResult<VerificationCode | null>> =>
+      ipcRenderer.invoke(CH.graphGetCode, id),
+    batchGetCodes: (ids: string[]): Promise<IpcResult<VerificationCode[]>> =>
+      ipcRenderer.invoke(CH.graphBatchGetCodes, ids)
+  },
+  groups: {
+    list: (): Promise<IpcResult<GroupInfo[]>> => ipcRenderer.invoke(CH.groupsList),
+    set: (ids: string[], group: string): Promise<IpcResult<number>> =>
+      ipcRenderer.invoke(CH.groupsSet, ids, group),
+    delete: (groupName: string): Promise<IpcResult<number>> =>
+      ipcRenderer.invoke(CH.groupsDelete, groupName)
   },
   provision: {
     providers: (): Promise<IpcResult<ProviderDescriptor[]>> =>

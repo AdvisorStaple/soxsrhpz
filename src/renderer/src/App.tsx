@@ -5,12 +5,15 @@ import { AccountsView } from './components/AccountsView'
 import { ProvisionView } from './components/ProvisionView'
 import { InboxView } from './components/InboxView'
 import { IdentityView } from './components/IdentityView'
+import { VerificationView } from './components/VerificationView'
 import { Toast, type ToastState } from './components/Toast'
+import { I18nProvider, useI18n } from './i18n'
 
-type Tab = 'vault' | 'accounts' | 'provision' | 'inbox'
+type Tab = 'accounts' | 'inbox' | 'verification' | 'provision' | 'vault'
 
-function App(): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('vault')
+function AppContent(): React.JSX.Element {
+  const { t, locale, setLocale } = useI18n()
+  const [tab, setTab] = useState<Tab>('accounts')
   const [accounts, setAccounts] = useState<MailAccount[]>([])
   const [inboxAccount, setInboxAccount] = useState<MailAccount | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
@@ -50,57 +53,81 @@ function App(): React.JSX.Element {
     <div className="app">
       <div className="sidebar">
         <div className="brand">
-          🔐 Account Manager
-          <small>compliant edition</small>
-        </div>
-        <div
-          className={`nav-item ${tab === 'vault' ? 'active' : ''}`}
-          onClick={() => setTab('vault')}
-        >
-          Account vault
+          📧 {t('appName')}
+          <small>{t('appSubtitle')}</small>
         </div>
         <div
           className={`nav-item ${tab === 'accounts' ? 'active' : ''}`}
           onClick={() => setTab('accounts')}
         >
-          Mailboxes
-        </div>
-        <div
-          className={`nav-item ${tab === 'provision' ? 'active' : ''}`}
-          onClick={() => setTab('provision')}
-        >
-          Provision
+          {t('navMailboxes')}
         </div>
         <div
           className={`nav-item ${tab === 'inbox' ? 'active' : ''}`}
           onClick={() => inboxAccount && setTab('inbox')}
           style={{ opacity: inboxAccount ? 1 : 0.5 }}
         >
-          Inbox
+          {t('navInbox')}
+        </div>
+        <div
+          className={`nav-item ${tab === 'verification' ? 'active' : ''}`}
+          onClick={() => setTab('verification')}
+        >
+          {t('navVerification')}
+        </div>
+        <div
+          className={`nav-item ${tab === 'provision' ? 'active' : ''}`}
+          onClick={() => setTab('provision')}
+        >
+          {t('navProvision')}
+        </div>
+        <div
+          className={`nav-item ${tab === 'vault' ? 'active' : ''}`}
+          onClick={() => setTab('vault')}
+        >
+          {t('navVault')}
         </div>
         <div className="sidebar-footer">
-          {accounts.length} mailbox(es) managed.
+          {t('mailboxCount', { count: accounts.length })}
           <br />
-          Credentials encrypted at rest.
+          {t('credentialsEncrypted')}
+          <div style={{ marginTop: 8 }}>
+            <button
+              className="small"
+              style={{ padding: '3px 8px', fontSize: 11 }}
+              onClick={() => setLocale(locale === 'zh-CN' ? 'en-US' : 'zh-CN')}
+            >
+              {locale === 'zh-CN' ? 'English' : '中文'}
+            </button>
+          </div>
         </div>
       </div>
 
       <div className="main">
-        {tab === 'vault' && <IdentityView notify={notify} />}
         {tab === 'accounts' && (
           <AccountsView accounts={accounts} reload={reload} notify={notify} openInbox={openInbox} />
         )}
-        {tab === 'provision' && <ProvisionView notify={notify} onProvisioned={reload} />}
         {tab === 'inbox' &&
           (inboxAccount ? (
             <InboxView account={inboxAccount} notify={notify} />
           ) : (
-            <div className="empty">Open a mailbox from the Mailboxes tab.</div>
+            <div className="empty">{t('selectMailbox')}</div>
           ))}
+        {tab === 'verification' && <VerificationView accounts={accounts} notify={notify} />}
+        {tab === 'provision' && <ProvisionView notify={notify} onProvisioned={reload} />}
+        {tab === 'vault' && <IdentityView notify={notify} />}
       </div>
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
+  )
+}
+
+function App(): React.JSX.Element {
+  return (
+    <I18nProvider>
+      <AppContent />
+    </I18nProvider>
   )
 }
 

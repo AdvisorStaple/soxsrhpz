@@ -4,6 +4,8 @@ export type ProviderKind = 'generic-imap' | 'google-workspace' | 'microsoft-grap
 
 export type AccountStatus = 'active' | 'suspended' | 'deleted'
 
+export type AuthType = 'password' | 'oauth'
+
 export interface ImapConfig {
   host: string
   port: number
@@ -26,15 +28,19 @@ export interface MailAccount {
   email: string
   username: string
   providerKind: ProviderKind
+  authType: AuthType
   imap: ImapConfig
   smtp: SmtpConfig
   status: AccountStatus
   tags: string[]
+  group: string
   createdAt: number
   updatedAt: number
   notes?: string
   // Marker: whether an (encrypted) secret is stored for this account.
   hasSecret: boolean
+  // For OAuth accounts - client ID is not secret, stored in metadata
+  clientId?: string
 }
 
 // Input used when adding / importing an existing mailbox.
@@ -44,10 +50,35 @@ export interface AddAccountInput {
   username: string
   password: string
   providerKind: ProviderKind
+  authType?: AuthType
   imap: ImapConfig
   smtp: SmtpConfig
   tags?: string[]
+  group?: string
   notes?: string
+  clientId?: string
+  refreshToken?: string
+}
+
+// Batch import input for OAuth accounts (email----password----clientId----refreshToken)
+export interface BatchImportItem {
+  email: string
+  password: string
+  clientId: string
+  refreshToken: string
+}
+
+export interface BatchImportRequest {
+  items: BatchImportItem[]
+  group?: string
+  mode: 'append' | 'override'
+}
+
+export interface BatchImportResult {
+  total: number
+  success: number
+  failed: number
+  errors: Array<{ email: string; error: string }>
 }
 
 export interface ConnectionTestResult {
@@ -79,6 +110,35 @@ export interface SendMailInput {
   subject: string
   text?: string
   html?: string
+}
+
+// ---- Graph mail types ----
+
+export interface GraphMessage {
+  id: string
+  subject: string
+  from: string
+  to: string
+  date: string
+  bodyPreview: string
+  body: string
+  isRead: boolean
+}
+
+export interface VerificationCode {
+  email: string
+  code: string
+  subject: string
+  from: string
+  receivedAt: string
+  extractedAt: number
+}
+
+// ---- Group management ----
+
+export interface GroupInfo {
+  name: string
+  count: number
 }
 
 // ---- Provisioning (compliant account creation) ----

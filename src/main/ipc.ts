@@ -1,7 +1,11 @@
 import { ipcMain, IpcMainInvokeEvent } from 'electron'
 import type {
   AddAccountInput,
+  BatchImportRequest,
+  BatchImportResult,
   ConnectionTestResult,
+  GraphMessage,
+  GroupInfo,
   IpcResult,
   JobProgressEvent,
   MailAccount,
@@ -11,11 +15,19 @@ import type {
   ProvisionItemResult,
   ProvisionRequest,
   SendMailInput,
+  VerificationCode,
   AccountStatus
 } from '../shared/types'
 import { AccountStore } from './store'
 import { imapGetMessage, imapListMessages, imapVerify } from './mail/imap'
 import { smtpSend, smtpVerify } from './mail/smtp'
+import {
+  graphListMessages,
+  graphGetMessage,
+  graphSendMail,
+  graphVerifyConnection
+} from './mail/graph'
+import { extractCodesFromMessages } from './verification'
 import { getProvider, listProviderDescriptors } from './provisioning/registry'
 import { runBatch } from './concurrency'
 
@@ -25,10 +37,21 @@ export const CH = {
   accountsUpdate: 'accounts:update',
   accountsRemove: 'accounts:remove',
   accountsSetStatus: 'accounts:setStatus',
+  accountsBatchImport: 'accounts:batchImport',
+  accountsBatchRemove: 'accounts:batchRemove',
+  accountsExport: 'accounts:export',
   mailTest: 'mail:test',
   mailListMessages: 'mail:listMessages',
   mailGetMessage: 'mail:getMessage',
   mailSend: 'mail:send',
+  graphListMessages: 'graph:listMessages',
+  graphGetMessage: 'graph:getMessage',
+  graphSendMail: 'graph:sendMail',
+  graphGetCode: 'graph:getCode',
+  graphBatchGetCodes: 'graph:batchGetCodes',
+  groupsList: 'groups:list',
+  groupsSet: 'groups:set',
+  groupsDelete: 'groups:delete',
   provisionProviders: 'provision:providers',
   provisionRun: 'provision:run',
   provisionProgress: 'provision:progress'
@@ -70,9 +93,35 @@ export function registerIpc(store: AccountStore): void {
     wrap<MailAccount | undefined>(() => store.setStatus(id, status))
   )
 
+  ipcMain.handle(CH.accountsBatchImport, (_e, req: BatchImportRequest) =>
+    wrap<BatchImportResult>(() => store.batchImport(req.items, req.group ?? '默认分组', req.mode))
+  )
+
+  ipcMain.handle(CH.accountsBatchRemove, (_e, ids: string[]) =>
+    wrap<number>(() => store.batchRemove(ids))
+  )
+
+  ipcMain.handle(CH.accountsExport, () => wrap<string>(() => store.exportAccounts()))
+
+  // ---- IMAP/SMTP mail operations ----
+
   ipcMain.handle(CH.mailTest, (_e, id: string) =>
     wrap<ConnectionTestResult>(async () => {
       const { account, password } = requireAccount(store, id)
+
+      // For OAuth accounts, test via Graph API
+      if (account.authType === 'oauth' && account.clientId) {
+        const secretData = store.getSecretData(id)
+        if (!secretData?.refreshToken) throw new Error('No refresh token')
+        try {
+          await graphVerifyConnection(account.clientId, secretData.refreshToken)
+          return { imapOk: true, smtpOk: true }
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err)
+          return { imapOk: false, smtpOk: false, imapError: errMsg, smtpError: errMsg }
+        }
+      }
+
       const result: ConnectionTestResult = { imapOk: false, smtpOk: false }
       try {
         await imapVerify({ config: account.imap, user: account.username, pass: password })
@@ -121,6 +170,15 @@ export function registerIpc(store: AccountStore): void {
   ipcMain.handle(CH.mailSend, (_e, id: string, mail: SendMailInput) =>
     wrap<string>(async () => {
       const { account, password } = requireAccount(store, id)
+
+      // For OAuth accounts, send via Graph API
+      if (account.authType === 'oauth' && account.clientId) {
+        const secretData = store.getSecretData(id)
+        if (!secretData?.refreshToken) throw new Error('No refresh token')
+        await graphSendMail(account.clientId, secretData.refreshToken, mail)
+        return 'sent-via-graph'
+      }
+
       return smtpSend(
         {
           config: account.smtp,
@@ -133,6 +191,123 @@ export function registerIpc(store: AccountStore): void {
       )
     })
   )
+
+  // ---- Graph API mail operations ----
+
+  ipcMain.handle(CH.graphListMessages, (_e, id: string, limit: number) =>
+    wrap<GraphMessage[]>(async () => {
+      const account = store.get(id)
+      if (!account) throw new Error('Account not found')
+      if (account.authType !== 'oauth' || !account.clientId) {
+        throw new Error('Account does not support Graph API')
+      }
+      const secretData = store.getSecretData(id)
+      if (!secretData?.refreshToken) throw new Error('No refresh token')
+      return graphListMessages(account.clientId, secretData.refreshToken, limit || 30)
+    })
+  )
+
+  ipcMain.handle(CH.graphGetMessage, (_e, id: string, messageId: string) =>
+    wrap<GraphMessage>(async () => {
+      const account = store.get(id)
+      if (!account) throw new Error('Account not found')
+      if (account.authType !== 'oauth' || !account.clientId) {
+        throw new Error('Account does not support Graph API')
+      }
+      const secretData = store.getSecretData(id)
+      if (!secretData?.refreshToken) throw new Error('No refresh token')
+      return graphGetMessage(account.clientId, secretData.refreshToken, messageId)
+    })
+  )
+
+  ipcMain.handle(CH.graphSendMail, (_e, id: string, mail: SendMailInput) =>
+    wrap<void>(async () => {
+      const account = store.get(id)
+      if (!account) throw new Error('Account not found')
+      if (account.authType !== 'oauth' || !account.clientId) {
+        throw new Error('Account does not support Graph API')
+      }
+      const secretData = store.getSecretData(id)
+      if (!secretData?.refreshToken) throw new Error('No refresh token')
+      await graphSendMail(account.clientId, secretData.refreshToken, mail)
+    })
+  )
+
+  ipcMain.handle(CH.graphGetCode, (_e, id: string) =>
+    wrap<VerificationCode | null>(async () => {
+      const account = store.get(id)
+      if (!account) throw new Error('Account not found')
+      if (account.authType !== 'oauth' || !account.clientId) {
+        throw new Error('Account does not support Graph API')
+      }
+      const secretData = store.getSecretData(id)
+      if (!secretData?.refreshToken) throw new Error('No refresh token')
+      const messages = await graphListMessages(account.clientId, secretData.refreshToken, 10)
+      // Fetch full body for top messages to extract codes
+      const fullMessages: GraphMessage[] = []
+      for (const msg of messages.slice(0, 5)) {
+        try {
+          const full = await graphGetMessage(account.clientId, secretData.refreshToken, msg.id)
+          fullMessages.push(full)
+        } catch {
+          fullMessages.push(msg)
+        }
+      }
+      const codes = extractCodesFromMessages(account.email, fullMessages)
+      return codes.length > 0 ? codes[0] : null
+    })
+  )
+
+  ipcMain.handle(CH.graphBatchGetCodes, (_e, ids: string[]) =>
+    wrap<VerificationCode[]>(async () => {
+      const targetIds =
+        ids.length > 0
+          ? ids
+          : store
+              .list()
+              .filter((a) => a.authType === 'oauth' && a.clientId)
+              .map((a) => a.id)
+
+      const codes: VerificationCode[] = []
+      for (const id of targetIds) {
+        try {
+          const account = store.get(id)
+          if (!account || account.authType !== 'oauth' || !account.clientId) continue
+          const secretData = store.getSecretData(id)
+          if (!secretData?.refreshToken) continue
+          const messages = await graphListMessages(account.clientId, secretData.refreshToken, 5)
+          const fullMessages: GraphMessage[] = []
+          for (const msg of messages.slice(0, 3)) {
+            try {
+              const full = await graphGetMessage(account.clientId, secretData.refreshToken, msg.id)
+              fullMessages.push(full)
+            } catch {
+              fullMessages.push(msg)
+            }
+          }
+          const extracted = extractCodesFromMessages(account.email, fullMessages)
+          if (extracted.length > 0) codes.push(extracted[0])
+        } catch {
+          // Skip failed accounts
+        }
+      }
+      return codes
+    })
+  )
+
+  // ---- Group management ----
+
+  ipcMain.handle(CH.groupsList, () => wrap<GroupInfo[]>(() => store.listGroups()))
+
+  ipcMain.handle(CH.groupsSet, (_e, ids: string[], group: string) =>
+    wrap<number>(() => store.setGroup(ids, group))
+  )
+
+  ipcMain.handle(CH.groupsDelete, (_e, groupName: string) =>
+    wrap<number>(() => store.deleteGroup(groupName))
+  )
+
+  // ---- Provisioning ----
 
   ipcMain.handle(CH.provisionProviders, () =>
     wrap<ProviderDescriptor[]>(() => listProviderDescriptors())

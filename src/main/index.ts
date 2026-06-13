@@ -6,6 +6,7 @@ import { AccountStore } from './store'
 import { registerIpc } from './ipc'
 import { IdentityVault } from './identity/vault'
 import { registerIdentityIpc } from './identity/ipc'
+import { startApiServer } from './api-server'
 
 function createWindow(): void {
   // Create the browser window.
@@ -58,6 +59,9 @@ app.whenReady().then(() => {
   registerIpc(store)
   const vault = new IdentityVault()
   registerIdentityIpc(vault)
+
+  // Start local API server for verification code access
+  startApiServer(store)
 
   createWindow()
 
