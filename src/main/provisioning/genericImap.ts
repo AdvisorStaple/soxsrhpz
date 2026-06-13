@@ -17,11 +17,39 @@ const descriptor: ProviderDescriptor = {
     'auto-provision on first login (e.g. GreenMail) will create the account automatically; ' +
     'others require the mailbox to already exist (created via the server admin tooling).',
   configFields: [
-    { key: 'imapHost', label: 'IMAP host', type: 'text', required: true, placeholder: '127.0.0.1' },
-    { key: 'imapPort', label: 'IMAP port', type: 'number', required: true, placeholder: '3143' },
+    {
+      key: 'imapHost',
+      label: 'IMAP host',
+      type: 'text',
+      required: true,
+      placeholder: '127.0.0.1',
+      default: '127.0.0.1'
+    },
+    {
+      key: 'imapPort',
+      label: 'IMAP port',
+      type: 'number',
+      required: true,
+      placeholder: '3143',
+      default: '3143'
+    },
     { key: 'imapSecure', label: 'IMAP implicit TLS', type: 'boolean', required: false },
-    { key: 'smtpHost', label: 'SMTP host', type: 'text', required: true, placeholder: '127.0.0.1' },
-    { key: 'smtpPort', label: 'SMTP port', type: 'number', required: true, placeholder: '3025' },
+    {
+      key: 'smtpHost',
+      label: 'SMTP host',
+      type: 'text',
+      required: true,
+      placeholder: '127.0.0.1',
+      default: '127.0.0.1'
+    },
+    {
+      key: 'smtpPort',
+      label: 'SMTP port',
+      type: 'number',
+      required: true,
+      placeholder: '3025',
+      default: '3025'
+    },
     { key: 'smtpSecure', label: 'SMTP implicit TLS', type: 'boolean', required: false }
   ],
   accountFields: [

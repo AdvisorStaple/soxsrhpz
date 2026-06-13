@@ -29,8 +29,22 @@ export function ProvisionView({
 
   useEffect(() => {
     call(api.provision.providers())
-      .then(setProviders)
+      .then((ps) => {
+        setProviders(ps)
+        const current = ps.find((p) => p.kind === kind)
+        if (current) {
+          const defaults: Record<string, FieldValue> = {}
+          for (const f of current.configFields) {
+            if (f.default !== undefined) defaults[f.key] = f.default
+          }
+          setConfig((prev) => {
+            const hasValues = Object.keys(prev).length > 0
+            return hasValues ? prev : defaults
+          })
+        }
+      })
       .catch((e) => notify(String(e), 'error'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount
   }, [notify])
 
   const provider = useMemo(() => providers.find((p) => p.kind === kind), [providers, kind])
@@ -55,9 +69,14 @@ export function ProvisionView({
     setResults(null)
     setProgress(null)
     try {
+      const mergedConfig: Record<string, string | number | boolean> = {}
+      for (const f of provider.configFields) {
+        const v = config[f.key] ?? f.default ?? ''
+        if (v !== '') mergedConfig[f.key] = v
+      }
       const req: ProvisionRequest = {
         providerKind: kind,
-        config: config as Record<string, string | number | boolean>,
+        config: mergedConfig,
         accounts: rows as Record<string, string | number | boolean>[],
         concurrency,
         importToStore
@@ -93,8 +112,14 @@ export function ProvisionView({
         <select
           value={kind}
           onChange={(e) => {
-            setKind(e.target.value as ProviderKind)
-            setConfig({})
+            const next = e.target.value as ProviderKind
+            setKind(next)
+            const nextProvider = providers.find((p) => p.kind === next)
+            const defaults: Record<string, FieldValue> = {}
+            for (const f of nextProvider?.configFields ?? []) {
+              if (f.default !== undefined) defaults[f.key] = f.default
+            }
+            setConfig(defaults)
             setRows([{}])
             setResults(null)
           }}
@@ -133,7 +158,7 @@ export function ProvisionView({
                   <input
                     type={f.type === 'password' ? 'password' : 'text'}
                     placeholder={f.placeholder}
-                    value={String(config[f.key] ?? '')}
+                    value={String(config[f.key] ?? f.default ?? '')}
                     onChange={(e) => setConfigField(f.key, e.target.value)}
                   />
                 )}

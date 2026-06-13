@@ -89,6 +89,7 @@ export interface ProviderFieldSpec {
   type: 'text' | 'password' | 'number' | 'boolean'
   required: boolean
   placeholder?: string
+  default?: string
   help?: string
 }
 
